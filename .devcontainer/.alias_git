@@ -1,0 +1,277 @@
+#!/bin/bash
+
+# Check if git is installed
+command -v git >/dev/null 2>&1 || {
+  echo >&2 "git is not installed. Skipping git configuration."
+  return
+}
+
+# ==============================================================
+# > git basics
+# ==============================================================
+
+alias gs="git status"                        # show the working tree status (staged, unstaged, untracked files)
+alias gca="git commit --amend"               # amend the previous commit (edit message or add changes)
+alias gps="git push"                         # push commits to remote repository
+alias gpl="git pull"                         # fetch and merge from remote repository
+alias gfa="git fetch --all"                  # fetch from all remote repositories
+
+# ==============================================================
+# > git branch
+# ==============================================================
+
+alias gcb='git checkout -b'                  # create and switch to new branch
+alias gsw='git switch'                       # switch to existing branch (modern alternative)
+alias gf='git checkout $(git branch | fzf)'  # interactive branch selection with fzf
+alias gb='git branch'                        # list local branches
+alias gba='git branch -a'                    # list all branches (local and remote)
+alias gbl='git branch --list'                # list local branches with pattern matching
+alias gbr='git branch -r'                    # list remote-tracking branches
+
+# ==============================================================
+# > branch actions
+# ==============================================================
+
+alias gbn='git branch -m'                      # rename current branch
+alias gbu='git branch -u'                      # set upstream tracking branch
+alias gbd='git branch -d'                      # delete local branch (safe)
+alias gbD='git branch -D'                      # delete local branch (force)
+alias gbdr='git push origin --delete'          # delete remote branch
+
+# ==============================================================
+# > git remotes
+# ==============================================================
+
+alias gblr="git ls-remote"                     # list all remote references
+alias gblp="git ls-remote --heads origin | awk '{print $2}' | sed 's#refs/heads/##'"  # list remote branch names only
+alias grml="git remote -v"                   # list all remotes with their URLs
+alias grma="git remote add"                  # add a new remote: git remote add <name> <url>
+alias grmr="git remote remove"               # remove a remote: git remote remove <name>
+
+# ==============================================================
+# > git stash
+# ==============================================================
+
+alias gt="git stash"                           # save current changes to stash
+alias gtl="git stash list"                     # list all stashed changes
+alias gtc="git stash clear"                    # remove all stashed entries
+alias gta="git stash apply"                    # apply stash without removing it (use stash@{n})
+alias gtp="git stash pop"                      # apply and remove most recent stash
+alias gtd="git stash drop"                     # delete specific stash entry
+
+# ==============================================================
+# > git logs
+# ==============================================================
+
+alias gla="git log --color --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit -- | nl -v 0"  # colorful log with line numbers
+alias glb="git log --oneline --decorate --graph"      # compact one-line log with branch visualization
+alias glc="git log --decorate --graph --oneline --all"  # compact log showing all branches
+alias gld="git log --pretty=format:'%C(yellow)%h %Cred%ad %Cblue%an%Cgreen%d %Creset%s' --date=short --decorate --graph"  # detailed log with dates and authors
+
+# ==============================================================
+# > git config
+# ==============================================================
+
+alias gul='git config -l'                         # list all git configuration settings
+alias guu='git config --global user.name && git config --global user.email'  # show current global user info
+alias guc='git config --get credential.helper'    # show credential helper configuration
+# alias gconfn='git config --global user.name'    # set global username
+# alias gconfe='git config --global user.email'   # set global email
+
+# ==============================================================
+# > git diff
+# ==============================================================
+
+alias gdf="git diff"                             # shows unstaged changes
+alias gds="git diff --staged"                    # shows staged changes same as "git diff --cached"
+alias gdh="git diff HEAD"                        # shows everything that has changed since HEAD
+alias gdm="git diff --name-only --diff-filter=U" # highlight files with merge conflicts
+
+# alias gd="git diff --stat --diff-filter=M"
+# after the diff |-> use file to narrow the results down to file(s)
+# after the diff |-> use : branch1..branch2 to compare branches | or commit hashes commitHash1..commitHash2
+
+# ==============================================================
+# > other git operations
+# ==============================================================
+
+alias grmc="git rm -r --cached"                   # untrack files without deleting them
+alias gfp="git fetch --all --prune"               # fetch all remotes and remove stale branches
+alias gx="ign = ls-files -o -i --exclude-standard"  # show ignored files
+
+# ==============================================================
+# > git functions
+# ==============================================================
+
+# Create and checkout local branch from remote branch
+function gbt() {
+  git checkout -b $1 origin/$1
+  # git checkout -b <branch> origin/<branch> # create a local branch from a remote branch
+  # git checkout -t origin/branch
+  # git switch -c <branch> origin/<branch>
+}
+
+# Interactive branch switcher using fzf for branch selection
+function bm() {
+  # get current branch
+  current_branch=$(git branch --show-current)
+  # get all local branches except for the current, properly trimmed
+  local_branches=$(git branch | sed 's/^[* ]*//g' | grep -v "^$current_branch$" | grep -v '^$')
+  echo "Please select a branch:"
+  i=1
+  for branch_name in $local_branches; do
+    #   echo "$i) $branch_name"
+    echo "$i) $(cds $branch_name)"
+    ((i++))
+  done
+  # read the user's input..
+  echo "Enter branch number (0 to exit): "
+  read selected_branch_number
+  # exit function if the user passes 0
+  if [ "$selected_branch_number" -eq 0 ]; then
+    echo "Exiting..."
+    return
+  fi
+  # store the corresponding branch name in a variable named selected_branch
+  selected_branch=$(echo "$local_branches" | awk -v n="$selected_branch_number" 'NR==n{print $0;exit}' | xargs)
+  # switch to the selected branch
+  git switch "$selected_branch"
+}
+
+# Interactive branch deletion: select and delete local branch
+function bmd() {
+  # get current branch
+  current_branch=$(git branch --show-current)
+  # get all local branches except for the current, properly trimmed
+  local_branches=$(git branch | sed 's/^[* ]*//g' | grep -v "^$current_branch$" | grep -v '^$')
+
+  echo "Please select a branch:"
+  i=1
+  for branch_name in $local_branches; do
+    #   echo "$i) $branch_name"
+    echo "$i) $(cds $branch_name)"
+    ((i++))
+  done
+  # read the user's input..
+  echo "Enter branch number (0 to exit): "
+  read selected_branch_number
+  # exit function if the user passes 0
+  if [ "$selected_branch_number" -eq 0 ]; then
+    echo "Exiting..."
+    return
+  fi
+  # store the corresponding branch name in a variable named selected_branch
+  selected_branch=$(echo "$local_branches" | awk -v n="$selected_branch_number" 'NR==n{print $0;exit}' | xargs)
+  # delete selected branch
+  git branch -d "$selected_branch"
+}
+
+# list remote branches and checkout to local branch
+function grems() {
+  # read all remote branches, remove the "origin/"  part from their name and sort them in alphabetical order
+  # remote_branch_names=$(git branch -r | awk '{print $1}' | cut -c 8- | grep -v HEAD | sort)
+  remote_branch_names=$(git ls-remote --heads origin | awk '{print $2}' | sed 's#refs/heads/##')
+  # read all local branches
+  local_branch_names=$(git for-each-ref --format='%(refname:short)' refs/heads/)
+  # find the remote branches with no local counterpart
+  untracked_branch_names=$(comm -13 <(echo "$local_branch_names" | tr ' ' '\n' | sort) <(echo "$remote_branch_names" | tr ' ' '\n' | sort) | tr '\n' ' ')
+  # iterate over the untracked_branch_names
+  echo "Please select a branch:"
+  i=1
+  for branch_name in $untracked_branch_names; do
+    #   echo "$i) $branch_name"
+    echo "$i) $(cds $branch_name)"
+    ((i++))
+  done
+  # read the user's input..
+  echo "Enter branch number (0 to exit): "
+  read selected_branch_number
+  # exit function if the user passes 0
+  if [ "$selected_branch_number" -eq 0 ]; then
+    echo "Exiting..."
+    return
+  fi
+  selected_branch=$(echo "$untracked_branch_names" | tr ' ' '\n' | sed -n "${selected_branch_number}p")
+  git branch --track $selected_branch origin/$selected_branch
+}
+
+# ==============================================================
+# > helper functions
+# ==============================================================
+
+# Prints a given path with each directory colored differently for enhanced readability in the terminal.
+function cds() {
+  path="$1"
+  # 31-Red # 32-Green # 33-Yellow # 34-Blue # 35-Magenta # 36-Cyan # 37-White
+  colors=(31 32 33 34 35 36 37)
+  result=""
+  
+  # Check if running in zsh or bash and use appropriate syntax
+  if [[ -n "$ZSH_VERSION" ]]; then
+    # zsh syntax
+    parts=(${(s:/:)path})
+    for ((i=1; i<=${#parts[@]}; i++)); do
+      part="${parts[$i]}"
+      color_index=$(((i-1) % ${#colors[@]}))
+      color_code="${colors[$((color_index+1))]}"
+      result+="\033[0;${color_code}m${part}\033[0m"
+      if ((i < ${#parts[@]})); then
+        result+="/"
+      fi
+    done
+  else
+    # bash syntax (Windows/Linux)
+    IFS='/' read -ra parts <<<"$path"
+    for i in "${!parts[@]}"; do
+      part="${parts[$i]}"
+      color_index=$((i % ${#colors[@]}))
+      color_code="${colors[$color_index]}"
+      result+="\033[0;${color_code}m${part}\033[0m"
+      if ((i < ${#parts[@]} - 1)); then
+        result+="/"
+      fi
+    done
+  fi
+  
+  echo -e "$result"
+}
+
+# ==============================================================
+# > git time travel / undo operations
+# ==============================================================
+
+# alias gcu="git checkout --"      # discard changes -on selected files- back to HEAD | "git checkout -- <file1> <file2>" | same as "git checkout HEAD <filename(s)>" & "git restore <filename(s)>"
+# alias gcr="git restore --source" # discard changes -on selected files- up to reference point | "git restore --source <HEADreference [HEAD~3] or commitHash> <filename"
+# alias grs="git reset"            # --soft or --hard to retain or not changes |-> same as "git restore --staged <filename>" | if used with <commit hash> or HEAD~2 goes back to commit and retains changes in workdir
+# alias grv="git revert"           # <commit-hash-to-undo> creates a new commit that undoes the selected one - use revert when working with team
+# alias gri="git rebase -i HEAD~"  # git rebase (inplace - i.e. replaying the history of the current branch itself
+# alias grf="git reflog show"      # git reflog show master -> pick the hash and then -> git reset --hard master@{1} or <commitHash
+
+# CHECKOUT : git checkout <commit-hash>                          # go to a specific commit
+# CHECKOUT : git checkout HEAD~2                                 # go back 2 commits
+# CHECKOUT : git checkout HEAD <file>                            # discard changes in a file
+# RESTORE : git restore <file>                                  # discard changes in a file
+# RESTORE : git restore --source=<commit or HEAD~#> <file>      # Restore a file to a specific commit
+# RESTORE : git restore --staged <file>                         # Unstage a file
+# RESET : git reset <--hard or --soft> <commit-hash or HEAD~> # go back to a specific commit and retain or not changes
+# REVERT : git revert <commit-hash>                            # Undo a specific commit
+# REVERT : git revert --no-commit HEAD~3..                     # Undo last 3 commits without committing them
+
+# RESTORE : git restore <file>                   # Discard changes in a file
+# RESTORE : git restore --staged <file>          # Unstage a file
+# RESTORE : git restore --source=<commit> <file> # Restore a file to a specific commit
+# RESTORE : git restore --worktree <file>        # Discard unstaged changes in the working tree for a file
+# RESTORE : git restore -W <file>                # Restore a file ignored by "assume unchanged" or "skip worktree" bits
+# RESET : git reset # Unstage changes
+# RESET : git reset HEAD~1            # Undo last commit and keep changes
+# RESET : git reset --hard HEAD~1     # Discard last commit and changes
+# RESET : git reset --soft HEAD~1     # Undo last commit but leave changes staged
+# RESET : git reset --merge <commit>  # Reset and update files in the working tree that are different between <commit> and HEAD
+# RESET : git reset --keep <commit>   # Reset index entries and updates files in the working tree
+# REVERT : git revert HEAD              # Undo the last commit
+# REVERT : git revert <commit-hash>     # Undo a specific commit
+# REVERT : git revert -n <commit-hash>  # Undo a specific commit without committing it
+# REVERT : git revert --continue        # Continue the revert process after resolving conflicts
+# REVERT : git revert --abort           # Cancel the revert process and return to the pre-revert state
+
+# ==============================================================

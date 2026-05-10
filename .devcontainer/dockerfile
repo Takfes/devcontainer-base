@@ -1,0 +1,47 @@
+FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04
+
+# 1. Base Unix Tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    fzf zoxide jq yq bat fd-find ripgrep httpie git-delta duf gping \
+    make just git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Symlinks
+RUN ln -s /usr/bin/batcat /usr/local/bin/bat && ln -s /usr/bin/fdfind /usr/local/bin/fd
+
+# 3. UV (Python Manager)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+# 4. K9s (Direct Binary)
+RUN curl -L -s https://github.com/derailed/k9s/releases/latest/download/k9s_Linux_amd64.tar.gz | tar xz -C /usr/local/bin k9s
+
+# 5. Stern (Direct Binary)
+RUN LATEST_STERN=$(curl -s https://api.github.com/repos/stern/stern/releases/latest | jq -r .tag_name) && \
+    curl -L -s "https://github.com/stern/stern/releases/download/${LATEST_STERN}/stern_${LATEST_STERN#v}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin stern
+
+# 6. DevSpace (Direct Binary)
+RUN curl -L -s "https://github.com/loft-sh/devspace/releases/latest/download/devspace-linux-amd64" -o /usr/local/bin/devspace && \
+    chmod +x /usr/local/bin/devspace
+
+# 7. Lazygit
+RUN LAZYGIT_VERSION=$(curl -s "https://api.github.com/repos/jesseduffield/lazygit/releases/latest" | grep -Po '"tag_name": "v\K[^"]*') && \
+    curl -Lo lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/latest/download/lazygit_${LAZYGIT_VERSION}_Linux_x86_64.tar.gz" && \
+    tar xf lazygit.tar.gz lazygit && install lazygit /usr/local/bin && rm lazygit.tar.gz
+
+# 8. kubectx & kubens
+RUN git clone https://github.com/ahmetb/kubectx /opt/kubectx && \
+    ln -s /opt/kubectx/kubectx /usr/local/bin/kubectx && \
+    ln -s /opt/kubectx/kubens /usr/local/bin/kubens
+
+# 9. configure mcp-servers
+RUN mkdir -p /home/vscode/.config/mcp
+COPY mcp_servers.json /home/vscode/.config/mcp/mcp_servers.json
+RUN chown -R vscode:vscode /home/vscode/.config
+
+USER vscode
+
+# 10. shell customization 
+COPY .alias_git /home/vscode/.alias_git
+RUN echo 'source ~/.alias_git' >> ~/.bashrc
+RUN echo 'eval "$(zoxide init bash)"' >> ~/.bashrc
+# RUN echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc

@@ -1,0 +1,24 @@
+# Iterative backups — not part of the published image
+devcontainer-bck-*/
+
+# Internal planning docs — not for public consumption
+pmo/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor / IDE
+.vscode/settings.json
+*.swp
+*.swo
+.idea/
+
+# Docker build cache artefacts
+*.tar
+
+# Secrets / local overrides (never commit)
+.env
+.env.*
+secrets/
