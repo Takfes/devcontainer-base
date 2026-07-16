@@ -15,10 +15,6 @@
     "tavily-remote-mcp": {
       "type": "http",
       "url": "https://mcp.tavily.com/mcp/"
-    },
-    "vibe_kanban": {
-      "command": "npx",
-      "args": ["-y", "vibe-kanban@latest", "--mcp"]
     }
   }
 }
